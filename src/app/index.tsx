@@ -1,4 +1,8 @@
 import { useRouter } from 'expo-router';
+import {
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+} from 'firebase/auth';
 import { useState } from 'react';
 import {
   ActivityIndicator,
@@ -12,6 +16,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { auth } from '../../firebaseConfig';
+
 type AuthMode = 'signin' | 'signup';
 
 const activeTabShadow = {
@@ -22,9 +28,30 @@ const activeTabShadow = {
   elevation: 2,
 };
 
+function getFirebaseErrorMessage(code?: string, fallback?: string): string {
+  switch (code) {
+    case 'auth/email-already-in-use':
+      return 'An account with this email already exists. Please sign in.';
+    case 'auth/invalid-email':
+      return 'Please enter a valid email address.';
+    case 'auth/weak-password':
+      return 'Password should be at least 6 characters.';
+    case 'auth/user-not-found':
+    case 'auth/wrong-password':
+    case 'auth/invalid-credential':
+      return 'Incorrect email or password. Please try again.';
+    case 'auth/too-many-requests':
+      return 'Too many attempts. Please wait a moment and try again.';
+    case 'auth/network-request-failed':
+      return 'Network error. Please check your internet connection.';
+    default:
+      return fallback || 'Authentication failed. Please try again.';
+  }
+}
+
 export default function AuthScreen() {
   const [mode, setMode] = useState<AuthMode>('signin');
-  const [username, setUsername] = useState('');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -32,11 +59,6 @@ export default function AuthScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-
-  const [users, setUsers] = useState<Record<string, string>>({
-    admin: 'password123',
-    demo: '123456',
-  });
 
   const router = useRouter();
 
@@ -48,18 +70,18 @@ export default function AuthScreen() {
     setConfirmPassword('');
   };
 
-  const handleAuth = () => {
+  const handleAuth = async () => {
     setError(null);
     setSuccessMessage(null);
 
-    const trimmedUsername = username.trim();
-    if (!trimmedUsername) {
-      setError('Please enter your username.');
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      setError('Please enter your email address.');
       return;
     }
 
-    if (trimmedUsername.length < 3) {
-      setError('Username must be at least 3 characters.');
+    if (!trimmedEmail.includes('@')) {
+      setError('Please enter a valid email address.');
       return;
     }
 
@@ -73,52 +95,29 @@ export default function AuthScreen() {
       return;
     }
 
-    if (mode === 'signup') {
-      if (password !== confirmPassword) {
-        setError('Passwords do not match.');
-        return;
-      }
-
-      if (users[trimmedUsername.toLowerCase()]) {
-        setError('An account with this username already exists. Please sign in.');
-        return;
-      }
-
-      setLoading(true);
-
-      setTimeout(() => {
-        setUsers((prev) => ({
-          ...prev,
-          [trimmedUsername.toLowerCase()]: password,
-        }));
-        setLoading(false);
-        setSuccessMessage('Account created successfully! You can now sign in.');
-        setMode('signin');
-        setPassword('');
-        setConfirmPassword('');
-      }, 700);
+    if (mode === 'signup' && password !== confirmPassword) {
+      setError('Passwords do not match.');
       return;
     }
 
     setLoading(true);
 
-    setTimeout(() => {
+    try {
+      if (mode === 'signup') {
+        await createUserWithEmailAndPassword(auth, trimmedEmail, password);
+        setSuccessMessage('Account created successfully! You can now sign in.');
+        setMode('signin');
+        setPassword('');
+        setConfirmPassword('');
+      } else {
+        await signInWithEmailAndPassword(auth, trimmedEmail, password);
+        router.replace('/(tabs)/home' as any);
+      }
+    } catch (err: any) {
+      setError(getFirebaseErrorMessage(err?.code, err?.message));
+    } finally {
       setLoading(false);
-      const registeredPassword = users[trimmedUsername.toLowerCase()];
-
-      if (!registeredPassword) {
-        setError('Account not found. Please sign up first.');
-        return;
-      }
-
-      if (registeredPassword !== password) {
-        setError('Incorrect password. Please try again.');
-        return;
-      }
-
-      // Login success: Navigate directly to the homepage in (tabs)
-      router.replace('/(tabs)/home' as any);
-    }, 700);
+    }
   };
 
   return (
@@ -141,7 +140,7 @@ export default function AuthScreen() {
                 <Text className="text-slate-500 dark:text-slate-400 text-sm">
                   {mode === 'signin'
                     ? 'Enter your credentials to access your account'
-                    : 'Sign up with a username and password to get started'}
+                    : 'Sign up with your email and password to get started'}
                 </Text>
               </View>
 
@@ -185,19 +184,20 @@ export default function AuthScreen() {
                 </View>
               ) : null}
 
-              {/* Username Input */}
+              {/* Email Input */}
               <View className="gap-1">
                 <Text className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                  Username
+                  Email
                 </Text>
                 <TextInput
-                  value={username}
+                  value={email}
                   onChangeText={(text) => {
-                    setUsername(text);
+                    setEmail(text);
                     if (error) setError(null);
                   }}
-                  placeholder="e.g. johndoe"
+                  placeholder="e.g. johndoe@email.com"
                   placeholderTextColor="#94a3b8"
+                  keyboardType="email-address"
                   autoCapitalize="none"
                   autoCorrect={false}
                   className="h-12 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 text-base text-slate-900 dark:text-white"
@@ -295,11 +295,10 @@ export default function AuthScreen() {
                 </Pressable>
               </View>
 
-              {/* Demo Hint */}
+              {/* Firebase Info Hint */}
               <View className="py-2 px-3 rounded-xl bg-slate-200/60 dark:bg-slate-800/60 items-center mt-2">
                 <Text className="text-xs text-slate-500 text-center">
-                  💡 Demo account: <Text className="font-mono text-slate-700 dark:text-slate-300">demo</Text> /{' '}
-                  <Text className="font-mono text-slate-700 dark:text-slate-300">123456</Text>
+                  Sign up with a valid email & password
                 </Text>
               </View>
 
