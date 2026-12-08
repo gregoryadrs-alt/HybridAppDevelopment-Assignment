@@ -1,9 +1,11 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   createUserWithEmailAndPassword,
+  onAuthStateChanged,
   signInWithEmailAndPassword,
+  signOut,
 } from 'firebase/auth';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -17,6 +19,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { auth } from '../../firebaseConfig';
+import {
+  clearSessionActivity,
+  isSessionExpired,
+  recordActivity,
+} from '../utils/session';
 
 type AuthMode = 'signin' | 'signup';
 
@@ -56,11 +63,46 @@ export default function AuthScreen() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const params = useLocalSearchParams<{ expired?: string }>();
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [error, setError] = useState<string | null>(() =>
+    params.expired === '1'
+      ? 'Sesi Anda telah berakhir karena lama tidak digunakan. Silakan masuk kembali.'
+      : null
+  );
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
+  const isSigningUpRef = useRef(false);
   const router = useRouter();
+
+  // Cek sesi login tersimpan saat layar pertama kali dibuka
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      if (isSigningUpRef.current) {
+        return;
+      }
+
+      if (user) {
+        const expired = await isSessionExpired();
+        if (expired) {
+          await clearSessionActivity();
+          await signOut(auth);
+          setError('Sesi Anda telah berakhir karena lama tidak digunakan. Silakan masuk kembali.');
+          setCheckingSession(false);
+          return;
+        }
+
+        await recordActivity(true);
+        router.replace('/(tabs)/home' as any);
+        return;
+      }
+
+      setCheckingSession(false);
+    });
+
+    return unsubscribe;
+  }, [router]);
 
   const resetFormState = (newMode: AuthMode) => {
     setMode(newMode);
@@ -104,21 +146,35 @@ export default function AuthScreen() {
 
     try {
       if (mode === 'signup') {
+        isSigningUpRef.current = true;
         await createUserWithEmailAndPassword(auth, trimmedEmail, password);
+        await signOut(auth);
+        isSigningUpRef.current = false;
         setSuccessMessage('Account created successfully! You can now sign in.');
         setMode('signin');
         setPassword('');
         setConfirmPassword('');
       } else {
         await signInWithEmailAndPassword(auth, trimmedEmail, password);
+        await recordActivity(true);
         router.replace('/(tabs)/home' as any);
       }
     } catch (err: any) {
+      isSigningUpRef.current = false;
       setError(getFirebaseErrorMessage(err?.code, err?.message));
     } finally {
       setLoading(false);
     }
   };
+
+  if (checkingSession) {
+    return (
+      <View className="flex-1 bg-slate-50 dark:bg-slate-900 justify-center items-center">
+        <ActivityIndicator size="large" color="#4f46e5" />
+        <Text className="text-sm text-slate-500 mt-3">Memeriksa sesi login...</Text>
+      </View>
+    );
+  }
 
   return (
     <View className="flex-1 bg-slate-50 dark:bg-slate-900">

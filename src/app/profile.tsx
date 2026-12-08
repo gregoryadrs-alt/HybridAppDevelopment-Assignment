@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import {
   ChevronRight,
   HelpCircle,
@@ -24,6 +23,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BadgeCard } from '../components/BadgeCard';
 import { HeaderBar } from '../components/HeaderBar';
 import { badges } from '../data/mockData';
+import { logoutFromFirebase } from '../utils/session';
 
 const cardShadow = {
   shadowColor: '#000',
@@ -37,8 +37,8 @@ export default function ProfileScreen() {
   const [activeModal, setActiveModal] = useState<'wallet' | 'security' | 'help' | null>(null);
   const [badgeFilter, setBadgeFilter] = useState<'all' | 'unlocked'>('all');
 
-  const handleLogout = () => {
-    router.replace('/' as any);
+  const handleLogout = async () => {
+    await logoutFromFirebase();
   };
 
   const filteredBadges = badges.filter((b) => {

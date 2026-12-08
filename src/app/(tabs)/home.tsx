@@ -38,6 +38,7 @@ import {
   initialTransactions,
   TransactionItem,
 } from '../../data/mockData';
+import { logoutFromFirebase } from '../../utils/session';
 
 // Shadow style (native prop to avoid NativeWind shadow bug)
 const cardShadow = {
@@ -95,8 +96,8 @@ export default function HomeScreen() {
     transform: [{ scale: pulseScale.value }],
   }));
 
-  const handleLogout = () => {
-    router.replace('/' as any);
+  const handleLogout = async () => {
+    await logoutFromFirebase();
   };
 
   const handleAddTransaction = () => {
