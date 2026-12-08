@@ -162,6 +162,8 @@ Join our community of developers creating universal apps.
    
    SS Aplikasi : https://drive.google.com/drive/folders/1fG5xnxA_zFADyWxjon--C1MhpwURgkEP?usp=sharing
 
+   Video Penjelasan Auth & Session : https://drive.google.com/drive/folders/1FGYBJRdlCJ0JN-m_WUL0QpbqEnLai9hB?usp=sharing
+   
    # Akun & Password Demo
    Email = testing@gmail.com
    Password = testingapp123
